@@ -1,10 +1,22 @@
 import 'dart:math';
 
-final _zufall = Random();
+final _zufall = Random.secure();
 
 String neueId() =>
     DateTime.now().microsecondsSinceEpoch.toRadixString(36) +
     _zufall.nextInt(1 << 30).toRadixString(36);
+
+/// Zufällige UUID (Version 4), wie die Datenbank sie erwartet
+String neueUuid() {
+  final b = List<int>.generate(16, (_) => _zufall.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+}
+
+String datumSql(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 const fahrzeuge = ['KTW 1', 'KTW 2', 'KTW 3', 'KTW 4', 'KdoW'];
 const terminArten = ['Dienst', 'Ausbildung', 'Treffen'];
@@ -23,6 +35,7 @@ class Termin {
   String uhrzeit;
   String ort;
   String art;
+  int bedarf;
 
   Termin({
     String? id,
@@ -31,7 +44,29 @@ class Termin {
     this.uhrzeit = '',
     this.ort = '',
     this.art = 'Dienst',
-  }) : id = id ?? neueId();
+    this.bedarf = 0,
+  }) : id = id ?? neueUuid();
+
+  /// So steht der Termin in der Datenbank
+  Map<String, dynamic> toRow() => {
+        'id': id,
+        'titel': titel,
+        'datum': datumSql(datum),
+        'uhrzeit': uhrzeit,
+        'ort': ort,
+        'art': art,
+        'bedarf': bedarf,
+      };
+
+  factory Termin.fromRow(Map<String, dynamic> r) => Termin(
+        id: r['id'],
+        titel: r['titel'] ?? '',
+        datum: DateTime.parse(r['datum']),
+        uhrzeit: r['uhrzeit'] ?? '',
+        ort: r['ort'] ?? '',
+        art: r['art'] ?? 'Dienst',
+        bedarf: r['bedarf'] ?? 0,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -54,40 +89,49 @@ class Termin {
 
 class Einteilung {
   final String id;
+  final String terminId;
   String name;
   String funktion;
 
-  Einteilung({String? id, required this.name, required this.funktion})
-      : id = id ?? neueId();
+  Einteilung({String? id, required this.terminId, required this.name, required this.funktion})
+      : id = id ?? neueUuid();
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'funktion': funktion};
+  Map<String, dynamic> toRow() => {'id': id, 'termin_id': terminId, 'name': name, 'funktion': funktion};
 
-  factory Einteilung.fromJson(Map<String, dynamic> j) =>
-      Einteilung(id: j['id'], name: j['name'] ?? '', funktion: j['funktion'] ?? '');
+  factory Einteilung.fromRow(Map<String, dynamic> r) => Einteilung(
+        id: r['id'],
+        terminId: r['termin_id'],
+        name: r['name'] ?? '',
+        funktion: r['funktion'] ?? '',
+      );
+
+  // Format der alten, nur lokal gespeicherten Version
+  factory Einteilung.fromJson(Map<String, dynamic> j, String terminId) =>
+      Einteilung(terminId: terminId, name: j['name'] ?? '', funktion: j['funktion'] ?? '');
 }
 
-/// Wer ist für welchen Termin eingeteilt, und wie viele Leute braucht es?
+/// Wer ist für einen Termin eingeteilt, und wie viele Leute braucht es?
 class Dienst {
   final String terminId;
-  int bedarf;
-  List<Einteilung> team;
+  final int bedarf;
+  final List<Einteilung> team;
 
-  Dienst({required this.terminId, this.bedarf = 0, List<Einteilung>? team})
-      : team = team ?? [];
+  Dienst({required this.terminId, this.bedarf = 0, List<Einteilung>? team}) : team = team ?? [];
 
   bool get fehlenLeute => team.length < bedarf;
+}
 
-  Map<String, dynamic> toJson() => {
-        'terminId': terminId,
-        'bedarf': bedarf,
-        'team': team.map((e) => e.toJson()).toList(),
-      };
+class Mitglied {
+  final String email;
+  final String name;
+  final bool verwalter;
 
-  factory Dienst.fromJson(Map<String, dynamic> j) => Dienst(
-        terminId: j['terminId'],
-        bedarf: j['bedarf'] ?? 0,
-        team: [for (final e in (j['team'] as List? ?? [])) Einteilung.fromJson(e)],
-      );
+  Mitglied({required this.email, this.name = '', this.verwalter = false});
+
+  Map<String, dynamic> toRow() => {'email': email, 'name': name, 'verwalter': verwalter};
+
+  factory Mitglied.fromRow(Map<String, dynamic> r) =>
+      Mitglied(email: r['email'] ?? '', name: r['name'] ?? '', verwalter: r['verwalter'] ?? false);
 }
 
 class Pruefpunkt {
@@ -162,9 +206,27 @@ class Artikel {
     this.ist = 1,
     this.soll = 0,
     this.ablauf,
-  }) : id = id ?? neueId();
+  }) : id = id ?? neueUuid();
 
   bool get unterSoll => soll > 0 && ist < soll;
+
+  Map<String, dynamic> toRow() => {
+        'id': id,
+        'name': name,
+        'fahrzeug': fahrzeug,
+        'ist': ist,
+        'soll': soll,
+        'ablauf': ablauf == null ? null : datumSql(ablauf!),
+      };
+
+  factory Artikel.fromRow(Map<String, dynamic> r) => Artikel(
+        id: r['id'],
+        name: r['name'] ?? '',
+        fahrzeug: r['fahrzeug'] ?? fahrzeuge.first,
+        ist: r['ist'] ?? 0,
+        soll: r['soll'] ?? 0,
+        ablauf: r['ablauf'] == null ? null : DateTime.parse(r['ablauf']),
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,

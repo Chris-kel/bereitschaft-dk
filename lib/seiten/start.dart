@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../daten.dart';
 import '../hilfen.dart';
+import 'konto.dart';
 
 class StartSeite extends StatelessWidget {
   const StartSeite({super.key});
@@ -9,7 +10,16 @@ class StartSeite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Bereitschaft DK', style: TextStyle(fontWeight: FontWeight.bold))),
+      appBar: AppBar(
+        title: const Text('Bereitschaft DK', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [
+          IconButton(
+            tooltip: 'Konto',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KontoSeite())),
+          ),
+        ],
+      ),
       body: beobachte(() {
         final kommende = daten.termine.where((t) => !istVorbei(t)).toList();
         final naechster = kommende.isEmpty ? null : kommende.first;

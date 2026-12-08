@@ -1,0 +1,125 @@
+-- Datenbank der App "Bereitschaft DK" (Supabase / PostgreSQL)
+-- Gemeinsam für alle: Termine mit Dienstplan und die Materialliste.
+-- Lesen und Schreiben dürfen nur freigeschaltete Mitglieder.
+
+-- Wer darf rein? Verwalter schalten E-Mail-Adressen frei.
+create table if not exists public.mitglieder (
+  email text primary key check (email = lower(email)),
+  name text not null default '',
+  verwalter boolean not null default false,
+  erstellt timestamptz not null default now()
+);
+
+create table if not exists public.termine (
+  id uuid primary key default gen_random_uuid(),
+  titel text not null,
+  datum date not null,
+  uhrzeit text not null default '',
+  ort text not null default '',
+  art text not null default 'Dienst',
+  bedarf integer not null default 0 check (bedarf >= 0),
+  erstellt timestamptz not null default now()
+);
+
+create table if not exists public.einteilungen (
+  id uuid primary key default gen_random_uuid(),
+  termin_id uuid not null references public.termine(id) on delete cascade,
+  name text not null,
+  funktion text not null,
+  erstellt timestamptz not null default now()
+);
+create index if not exists einteilungen_termin on public.einteilungen(termin_id);
+
+create table if not exists public.material (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  fahrzeug text not null,
+  ist integer not null default 0 check (ist >= 0),
+  soll integer not null default 0 check (soll >= 0),
+  ablauf date,
+  erstellt timestamptz not null default now()
+);
+
+-- Hilfsfunktionen für die Zugriffsregeln
+create or replace function public.meine_email() returns text
+language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
+
+create or replace function public.ist_mitglied() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mitglieder where email = public.meine_email())
+$$;
+
+create or replace function public.ist_verwalter() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mitglieder where email = public.meine_email() and verwalter)
+$$;
+
+-- Der erste angemeldete Mensch wird Verwalter, solange es noch niemanden gibt.
+create or replace function public.als_erster_beitreten(anzeigename text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.meine_email() = '' then
+    return false;
+  end if;
+  lock table public.mitglieder in exclusive mode;
+  if exists (select 1 from public.mitglieder) then
+    return false;
+  end if;
+  insert into public.mitglieder (email, name, verwalter) values (public.meine_email(), coalesce(anzeigename, ''), true);
+  return true;
+end $$;
+
+-- Gibt es schon Mitglieder? (für den Anmeldebildschirm)
+create or replace function public.hat_mitglieder() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.mitglieder)
+$$;
+
+-- Jeder darf seinen eigenen Anzeigenamen ändern.
+create or replace function public.mein_name_setzen(neuer_name text) returns void
+language sql security definer set search_path = public as $$
+  update public.mitglieder set name = coalesce(neuer_name, '') where email = public.meine_email()
+$$;
+
+revoke all on function public.als_erster_beitreten(text) from public, anon;
+revoke all on function public.mein_name_setzen(text) from public, anon;
+grant execute on function public.als_erster_beitreten(text) to authenticated;
+grant execute on function public.mein_name_setzen(text) to authenticated;
+grant execute on function public.hat_mitglieder() to authenticated;
+
+-- Zugriffsregeln (Row Level Security)
+alter table public.mitglieder enable row level security;
+alter table public.termine enable row level security;
+alter table public.einteilungen enable row level security;
+alter table public.material enable row level security;
+
+drop policy if exists "Mitglieder sehen Mitglieder" on public.mitglieder;
+create policy "Mitglieder sehen Mitglieder" on public.mitglieder
+  for select to authenticated using (public.ist_mitglied());
+drop policy if exists "Verwalter verwalten Mitglieder" on public.mitglieder;
+create policy "Verwalter verwalten Mitglieder" on public.mitglieder
+  for all to authenticated using (public.ist_verwalter()) with check (public.ist_verwalter());
+
+drop policy if exists "Mitglieder: Termine" on public.termine;
+create policy "Mitglieder: Termine" on public.termine
+  for all to authenticated using (public.ist_mitglied()) with check (public.ist_mitglied());
+drop policy if exists "Mitglieder: Einteilungen" on public.einteilungen;
+create policy "Mitglieder: Einteilungen" on public.einteilungen
+  for all to authenticated using (public.ist_mitglied()) with check (public.ist_mitglied());
+drop policy if exists "Mitglieder: Material" on public.material;
+create policy "Mitglieder: Material" on public.material
+  for all to authenticated using (public.ist_mitglied()) with check (public.ist_mitglied());
+
+-- Änderungen sofort an alle Handys schicken (Realtime)
+do $$
+declare t text;
+begin
+  foreach t in array array['termine', 'einteilungen', 'material', 'mitglieder'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;

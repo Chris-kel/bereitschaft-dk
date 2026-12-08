@@ -150,16 +150,10 @@ class _KontrolleListeState extends State<KontrolleListe> with AutomaticKeepAlive
           ),
           const SizedBox(height: 12),
           Abschnitt(kinder: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextFormField(
-                initialValue: daten.meinName,
-                decoration: const InputDecoration(hintText: 'Dein Name (für Prüfung und Dienstplan)'),
-                onChanged: (v) {
-                  daten.meinName = v.trim();
-                  daten.speichern();
-                },
-              ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(daten.meinName.isEmpty ? 'Prüfer: noch kein Name eingetragen' : 'Prüfer: ${daten.meinName}'),
+              subtitle: daten.meinName.isEmpty ? const Text('Namen auf der Startseite unter „Konto“ eintragen') : null,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

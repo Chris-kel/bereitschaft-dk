@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'daten.dart';
 import 'hilfen.dart';
+import 'seiten/anmeldung.dart';
 import 'seiten/fahrzeuge.dart';
 import 'seiten/kontakt.dart';
 import 'seiten/mitmachen.dart';
 import 'seiten/start.dart';
 import 'seiten/termine.dart';
+import 'server.dart';
 
 // Bereitschaft Doberlug-Kirchhain
 // Ortsverband im DRK-Kreisverband Lausitz
@@ -14,8 +17,22 @@ import 'seiten/termine.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await daten.laden();
+  await Supabase.initialize(url: serverUrl, publishableKey: serverSchluessel);
+  Supabase.instance.client.auth.onAuthStateChange.listen((zustand) {
+    final e = zustand.event;
+    if (e == AuthChangeEvent.signedIn) {
+      if (daten.verbindung == Verbindung.abgemeldet) daten.verbinden();
+    } else if (e == AuthChangeEvent.signedOut) {
+      daten.verbinden();
+    }
+  });
+  if (Supabase.instance.client.auth.currentSession != null) {
+    daten.verbinden();
+  }
   runApp(const BereitschaftApp());
 }
+
+final meldungen = GlobalKey<ScaffoldMessengerState>();
 
 class BereitschaftApp extends StatelessWidget {
   const BereitschaftApp({super.key});
@@ -36,7 +53,56 @@ class BereitschaftApp extends StatelessWidget {
         cardTheme: const CardThemeData(color: Colors.white, elevation: 0),
         inputDecorationTheme: const InputDecorationTheme(border: InputBorder.none),
       ),
-      home: const Hauptseite(),
+      scaffoldMessengerKey: meldungen,
+      home: const Eingang(),
+    );
+  }
+}
+
+/// Zeigt je nach Anmeldung die Anmeldung, die Freischalt-Seite oder die App
+class Eingang extends StatefulWidget {
+  const Eingang({super.key});
+
+  @override
+  State<Eingang> createState() => _EingangState();
+}
+
+class _EingangState extends State<Eingang> {
+  void zeigeFehler() {
+    final f = daten.fehler.value;
+    if (f == null) return;
+    daten.fehler.value = null;
+    meldungen.currentState?.showSnackBar(SnackBar(content: Text(f), backgroundColor: Colors.black87));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    daten.fehler.addListener(zeigeFehler);
+  }
+
+  @override
+  void dispose() {
+    daten.fehler.removeListener(zeigeFehler);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: daten,
+      builder: (context, _) {
+        switch (daten.verbindung) {
+          case Verbindung.abgemeldet:
+            return const AnmeldeSeite();
+          case Verbindung.laedt:
+            return const Scaffold(body: Center(child: CircularProgressIndicator(color: rot)));
+          case Verbindung.nichtFreigeschaltet:
+            return const FreischaltSeite();
+          case Verbindung.bereit:
+            return const Hauptseite();
+        }
+      },
     );
   }
 }

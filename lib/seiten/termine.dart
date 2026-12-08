@@ -126,6 +126,7 @@ class _TerminFormularState extends State<TerminFormular> {
       uhrzeit: uhrzeit,
       ort: ort.text.trim(),
       art: art,
+      bedarf: widget.vorlage?.bedarf ?? 0,
     ));
     Navigator.pop(context);
   }
@@ -216,8 +217,7 @@ class _TerminDetailState extends State<TerminDetail> {
 
   void eintragen(String n) {
     if (n.trim().isEmpty) return;
-    daten.dienstAnlegen(widget.terminId).team.add(Einteilung(name: n.trim(), funktion: funktion));
-    daten.speichern();
+    daten.eintragen(widget.terminId, n.trim(), funktion);
   }
 
   String planText(Termin t, Dienst? d) {
@@ -281,17 +281,11 @@ class _TerminDetailState extends State<TerminDetail> {
                       icon: const Icon(Icons.remove),
                       onPressed: bedarf == 0
                           ? null
-                          : () {
-                              daten.dienstAnlegen(t.id).bedarf = bedarf - 1;
-                              daten.speichern();
-                            },
+                          : () => daten.setzeBedarf(t.id, bedarf - 1),
                     ),
                     IconButton.filledTonal(
                       icon: const Icon(Icons.add),
-                      onPressed: () {
-                        daten.dienstAnlegen(t.id).bedarf = bedarf + 1;
-                        daten.speichern();
-                      },
+                      onPressed: () => daten.setzeBedarf(t.id, bedarf + 1),
                     ),
                   ],
                 ),
@@ -319,10 +313,7 @@ class _TerminDetailState extends State<TerminDetail> {
                     trailing: IconButton(
                       tooltip: 'Austragen',
                       icon: const Icon(Icons.cancel, color: Colors.black38),
-                      onPressed: () {
-                        d!.team.removeWhere((x) => x.id == e.id);
-                        daten.speichern();
-                      },
+                      onPressed: () => daten.austragen(e.id),
                     ),
                   ),
               ],
@@ -330,7 +321,7 @@ class _TerminDetailState extends State<TerminDetail> {
             Abschnitt(
               titel: 'Person einteilen',
               fusszeile: daten.meinName.isEmpty
-                  ? 'Tipp: Trag unter „Fahrzeuge“ deinen Namen ein, dann kannst du dich hier mit einem Tipp eintragen.'
+                  ? 'Tipp: Trag oben auf der Startseite unter „Konto“ deinen Namen ein, dann kannst du dich hier mit einem Tipp eintragen.'
                   : null,
               kinder: [
                 if (daten.meinName.isNotEmpty && !binDabei)
