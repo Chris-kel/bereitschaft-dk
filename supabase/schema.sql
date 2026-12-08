@@ -40,6 +40,12 @@ create table if not exists public.material (
   erstellt timestamptz not null default now()
 );
 
+-- Die App (angemeldete Nutzer) darf die Tabellen ansprechen; was sie sieht, regeln die Zugriffsregeln unten.
+-- Nicht angemeldete Besucher bekommen gar keinen Zugriff.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.mitglieder, public.termine, public.einteilungen, public.material to authenticated;
+revoke all on public.mitglieder, public.termine, public.einteilungen, public.material from anon;
+
 -- Hilfsfunktionen für die Zugriffsregeln
 create or replace function public.meine_email() returns text
 language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')) $$;
