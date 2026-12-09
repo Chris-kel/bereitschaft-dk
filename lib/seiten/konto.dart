@@ -136,6 +136,14 @@ class _KontoSeiteState extends State<KontoSeite> {
               style: OutlinedButton.styleFrom(foregroundColor: rot, minimumSize: const Size.fromHeight(48)),
               child: const Text('Abmelden'),
             ),
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text(
+                'Version ${String.fromEnvironment('VERSION', defaultValue: 'lokal')}',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.black45),
+              ),
+            ),
           ],
         ),
       ),

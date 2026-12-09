@@ -26,7 +26,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
+      - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/" --dart-define=VERSION=${GITHUB_SHA::7}
       # Jede Version bekommt eigene Dateinamen-Zusätze, damit Handys nicht die alte App aus dem Zwischenspeicher zeigen
       - name: Zwischenspeicher umgehen
         run: |
