@@ -50,3 +50,4 @@ app.*.map.json
 # Fertige Dateien und Schlüssel nicht ins Repository
 /ausgabe/
 android/key.properties
+*.apk
