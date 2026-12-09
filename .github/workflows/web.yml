@@ -27,6 +27,14 @@ jobs:
       - run: flutter pub get
       - run: flutter test
       - run: flutter build web --release --no-web-resources-cdn --base-href "/${{ github.event.repository.name }}/"
+      # Jede Version bekommt eigene Dateinamen-Zusätze, damit Handys nicht die alte App aus dem Zwischenspeicher zeigen
+      - name: Zwischenspeicher umgehen
+        run: |
+          v="${GITHUB_SHA::8}"
+          sed -i "s/\"main.dart.js\"/\"main.dart.js?v=$v\"/g" build/web/flutter_bootstrap.js
+          sed -i "s/flutter_bootstrap.js\"/flutter_bootstrap.js?v=$v\"/" build/web/index.html
+          grep -q "main.dart.js?v=$v" build/web/flutter_bootstrap.js
+          grep -q "flutter_bootstrap.js?v=$v" build/web/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
