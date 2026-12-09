@@ -427,6 +427,27 @@ class AppDaten extends ChangeNotifier {
     return _server(() => _db.from('berichte').delete().eq('id', id));
   }
 
+  // MARK: Push-Benachrichtigungen (ntfy, nur für Verwalter)
+
+  /// Liest das geheime ntfy-Thema vom Server; null = noch nicht eingerichtet
+  Future<String?> pushThema() async {
+    try {
+      return await _db.rpc('push_thema') as String?;
+    } catch (_) {
+      fehler.value = 'Keine Verbindung zum Server.';
+      return null;
+    }
+  }
+
+  Future<bool> pushThemaSetzen(String? thema) =>
+      _server(() => _db.rpc('push_thema_setzen', params: {'thema': thema ?? ''}));
+
+  Future<bool> pushTest() async {
+    var ok = false;
+    final erreicht = await _server(() async => ok = await _db.rpc('push_test') as bool);
+    return erreicht && ok;
+  }
+
   // MARK: Alte Daten hochladen
 
   bool get hatAlteDaten => alteTermine.isNotEmpty || altesMaterial.isNotEmpty;

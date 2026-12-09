@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../daten.dart';
@@ -63,6 +66,18 @@ class _KontoSeiteState extends State<KontoSeite> {
                     subtitle: Text('${daten.mitglieder.length} freigeschaltet'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MitgliederSeite())),
+                  ),
+                ],
+              ),
+            if (daten.binVerwalter)
+              Abschnitt(
+                kinder: [
+                  ListTile(
+                    leading: const Icon(Icons.notifications_active_outlined, color: rot),
+                    title: const Text('Push bei Mängeln'),
+                    subtitle: const Text('Sofort Bescheid bekommen, wenn ein Mangel gemeldet wird'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PushSeite())),
                   ),
                 ],
               ),
@@ -231,6 +246,159 @@ class _MitgliederSeiteState extends State<MitgliederSeite> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Einrichtung der Push-Benachrichtigungen über die App „ntfy“
+class PushSeite extends StatefulWidget {
+  const PushSeite({super.key});
+
+  @override
+  State<PushSeite> createState() => _PushSeiteState();
+}
+
+class _PushSeiteState extends State<PushSeite> {
+  bool laedt = true;
+  String? thema;
+
+  @override
+  void initState() {
+    super.initState();
+    _laden();
+  }
+
+  Future<void> _laden() async {
+    final t = await daten.pushThema();
+    if (!mounted) return;
+    setState(() {
+      thema = t;
+      laedt = false;
+    });
+  }
+
+  /// Ein langer Zufallsname – wer ihn nicht kennt, bekommt keine Nachrichten
+  String _neuesThema() {
+    const zeichen = 'abcdefghijkmnpqrstuvwxyz23456789';
+    final z = Random.secure();
+    return 'bereitschaft-dk-${List.generate(24, (_) => zeichen[z.nextInt(zeichen.length)]).join()}';
+  }
+
+  Future<void> _setzen(String? t) async {
+    setState(() => laedt = true);
+    await daten.pushThemaSetzen(t);
+    await _laden();
+  }
+
+  void _melden(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = thema;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Push bei Mängeln')),
+      body: laedt
+          ? const Center(child: CircularProgressIndicator(color: rot))
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (t == null)
+                  Abschnitt(
+                    fusszeile:
+                        'Die Nachrichten kommen über die kostenlose App „ntfy“ (für iPhone und Android). '
+                        'Sie enthalten nur Fahrzeug, Anzahl der Mängel und den Namen des Prüfers.',
+                    kinder: [
+                      ListTile(
+                        leading: const Icon(Icons.notifications_active, color: rot),
+                        title: const Text('Push einrichten', style: TextStyle(color: rot)),
+                        onTap: () => _setzen(_neuesThema()),
+                      ),
+                    ],
+                  )
+                else ...[
+                  Abschnitt(
+                    titel: '1. App „ntfy“ installieren',
+                    kinder: [
+                      ListTile(
+                        leading: const Icon(Icons.phone_iphone),
+                        title: const Text('Für iPhone (App Store)'),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: () => oeffnen('https://apps.apple.com/app/ntfy/id1625396347'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.android),
+                        title: const Text('Für Android (Play Store)'),
+                        trailing: const Icon(Icons.open_in_new),
+                        onTap: () => oeffnen('https://play.google.com/store/apps/details?id=io.heckel.ntfy'),
+                      ),
+                    ],
+                  ),
+                  Abschnitt(
+                    titel: '2. Thema abonnieren',
+                    fusszeile:
+                        'In ntfy auf „+“ tippen, das Thema einfügen und „Subscribe“ tippen. Mitteilungen erlauben, '
+                        'wenn ntfy fragt. Das Thema ist wie ein Passwort: Gib es nur an Verwalter weiter.',
+                    kinder: [
+                      ListTile(
+                        title: SelectableText(t, style: const TextStyle(fontFamily: 'monospace', fontSize: 14)),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.copy, color: rot),
+                        title: const Text('Thema kopieren', style: TextStyle(color: rot)),
+                        onTap: () async {
+                          await Clipboard.setData(ClipboardData(text: t));
+                          _melden('Kopiert');
+                        },
+                      ),
+                    ],
+                  ),
+                  Abschnitt(
+                    titel: '3. Ausprobieren',
+                    kinder: [
+                      ListTile(
+                        leading: const Icon(Icons.send, color: rot),
+                        title: const Text('Test-Benachrichtigung senden', style: TextStyle(color: rot)),
+                        onTap: () async {
+                          if (await daten.pushTest()) _melden('Gesendet – sie sollte gleich auf dem Handy erscheinen.');
+                        },
+                      ),
+                    ],
+                  ),
+                  Abschnitt(
+                    titel: 'Verwalten',
+                    kinder: [
+                      ListTile(
+                        title: const Text('Neues Thema erzeugen'),
+                        subtitle: const Text('Falls das alte in falsche Hände geraten ist. Danach neu abonnieren.'),
+                        onTap: () async {
+                          if (await nachfragen(
+                            context,
+                            'Neues Thema?',
+                            'Das alte Thema bekommt keine Nachrichten mehr. Alle Verwalter müssen das neue abonnieren.',
+                            'Neu erzeugen',
+                          )) {
+                            await _setzen(_neuesThema());
+                          }
+                        },
+                      ),
+                      ListTile(
+                        title: const Text('Push ausschalten', style: TextStyle(color: rot)),
+                        onTap: () async {
+                          if (await nachfragen(
+                            context,
+                            'Push ausschalten?',
+                            'Es werden keine Nachrichten mehr gesendet.',
+                            'Ausschalten',
+                          )) {
+                            await _setzen(null);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }
