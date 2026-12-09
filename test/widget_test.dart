@@ -32,4 +32,19 @@ void main() {
     expect(checkliste('KTW 1').any((p) => p.gruppe == 'Patientenraum'), isTrue);
     expect(checkliste('KdoW').any((p) => p.gruppe == 'Ausstattung'), isTrue);
   });
+
+  test('Bericht übersteht den Weg zum Server und zurück', () {
+    final b = Bericht(
+        fahrzeug: 'KTW 1', zeit: DateTime(2026, 12, 9, 17, 30), pruefer: 'Chris', email: 'a@b.de', text: 'OK', maengel: 2);
+    final z = Bericht.fromRow(b.toRow());
+    expect(z.id, b.id);
+    expect(z.zeit, b.zeit);
+    expect(z.email, 'a@b.de');
+    expect(z.offeneMaengel, isTrue);
+    z.erledigt = true;
+    expect(z.offeneMaengel, isFalse);
+    // Alte Berichte (vor dem Server) bekommen eine gültige UUID
+    final alt = Bericht.fromJson({'id': 'abc', 'fahrzeug': 'KdoW', 'zeit': '2026-01-01T10:00:00.000', 'text': 'x'});
+    expect(alt.id, matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4')));
+  });
 }

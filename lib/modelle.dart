@@ -2,10 +2,6 @@ import 'dart:math';
 
 final _zufall = Random.secure();
 
-String neueId() =>
-    DateTime.now().microsecondsSinceEpoch.toRadixString(36) +
-    _zufall.nextInt(1 << 30).toRadixString(36);
-
 /// Zufällige UUID (Version 4), wie die Datenbank sie erwartet
 String neueUuid() {
   final b = List<int>.generate(16, (_) => _zufall.nextInt(256));
@@ -20,13 +16,7 @@ String datumSql(DateTime d) =>
 
 const fahrzeuge = ['KTW 1', 'KTW 2', 'KTW 3', 'KTW 4', 'KdoW'];
 const terminArten = ['Dienst', 'Ausbildung', 'Treffen'];
-const funktionen = [
-  'Sanitätshelfer',
-  'Sanitäter',
-  'Fahrer',
-  'Einsatzleitung',
-  'Helfer',
-];
+const funktionen = ['Sanitätshelfer', 'Sanitäter', 'Fahrer', 'Einsatzleitung', 'Helfer'];
 
 class Termin {
   final String id;
@@ -49,42 +39,42 @@ class Termin {
 
   /// So steht der Termin in der Datenbank
   Map<String, dynamic> toRow() => {
-        'id': id,
-        'titel': titel,
-        'datum': datumSql(datum),
-        'uhrzeit': uhrzeit,
-        'ort': ort,
-        'art': art,
-        'bedarf': bedarf,
-      };
+    'id': id,
+    'titel': titel,
+    'datum': datumSql(datum),
+    'uhrzeit': uhrzeit,
+    'ort': ort,
+    'art': art,
+    'bedarf': bedarf,
+  };
 
   factory Termin.fromRow(Map<String, dynamic> r) => Termin(
-        id: r['id'],
-        titel: r['titel'] ?? '',
-        datum: DateTime.parse(r['datum']),
-        uhrzeit: r['uhrzeit'] ?? '',
-        ort: r['ort'] ?? '',
-        art: r['art'] ?? 'Dienst',
-        bedarf: r['bedarf'] ?? 0,
-      );
+    id: r['id'],
+    titel: r['titel'] ?? '',
+    datum: DateTime.parse(r['datum']),
+    uhrzeit: r['uhrzeit'] ?? '',
+    ort: r['ort'] ?? '',
+    art: r['art'] ?? 'Dienst',
+    bedarf: r['bedarf'] ?? 0,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'titel': titel,
-        'datum': datum.toIso8601String(),
-        'uhrzeit': uhrzeit,
-        'ort': ort,
-        'art': art,
-      };
+    'id': id,
+    'titel': titel,
+    'datum': datum.toIso8601String(),
+    'uhrzeit': uhrzeit,
+    'ort': ort,
+    'art': art,
+  };
 
   factory Termin.fromJson(Map<String, dynamic> j) => Termin(
-        id: j['id'],
-        titel: j['titel'] ?? '',
-        datum: DateTime.parse(j['datum']),
-        uhrzeit: j['uhrzeit'] ?? '',
-        ort: j['ort'] ?? '',
-        art: j['art'] ?? 'Dienst',
-      );
+    id: j['id'],
+    titel: j['titel'] ?? '',
+    datum: DateTime.parse(j['datum']),
+    uhrzeit: j['uhrzeit'] ?? '',
+    ort: j['ort'] ?? '',
+    art: j['art'] ?? 'Dienst',
+  );
 }
 
 class Einteilung {
@@ -93,17 +83,12 @@ class Einteilung {
   String name;
   String funktion;
 
-  Einteilung({String? id, required this.terminId, required this.name, required this.funktion})
-      : id = id ?? neueUuid();
+  Einteilung({String? id, required this.terminId, required this.name, required this.funktion}) : id = id ?? neueUuid();
 
   Map<String, dynamic> toRow() => {'id': id, 'termin_id': terminId, 'name': name, 'funktion': funktion};
 
-  factory Einteilung.fromRow(Map<String, dynamic> r) => Einteilung(
-        id: r['id'],
-        terminId: r['termin_id'],
-        name: r['name'] ?? '',
-        funktion: r['funktion'] ?? '',
-      );
+  factory Einteilung.fromRow(Map<String, dynamic> r) =>
+      Einteilung(id: r['id'], terminId: r['termin_id'], name: r['name'] ?? '', funktion: r['funktion'] ?? '');
 
   // Format der alten, nur lokal gespeicherten Version
   factory Einteilung.fromJson(Map<String, dynamic> j, String terminId) =>
@@ -144,15 +129,10 @@ class Pruefpunkt {
 
   Pruefpunkt({required this.gruppe, required this.text, this.status = 0, this.notiz = ''});
 
-  Map<String, dynamic> toJson() =>
-      {'gruppe': gruppe, 'text': text, 'status': status, 'notiz': notiz};
+  Map<String, dynamic> toJson() => {'gruppe': gruppe, 'text': text, 'status': status, 'notiz': notiz};
 
-  factory Pruefpunkt.fromJson(Map<String, dynamic> j) => Pruefpunkt(
-        gruppe: j['gruppe'] ?? '',
-        text: j['text'] ?? '',
-        status: j['status'] ?? 0,
-        notiz: j['notiz'] ?? '',
-      );
+  factory Pruefpunkt.fromJson(Map<String, dynamic> j) =>
+      Pruefpunkt(gruppe: j['gruppe'] ?? '', text: j['text'] ?? '', status: j['status'] ?? 0, notiz: j['notiz'] ?? '');
 }
 
 class Bericht {
@@ -160,35 +140,55 @@ class Bericht {
   final String fahrzeug;
   final DateTime zeit;
   final String pruefer;
+  final String email;
   final String text;
   final int maengel;
+  bool erledigt;
 
   Bericht({
     String? id,
     required this.fahrzeug,
     required this.zeit,
     required this.pruefer,
+    this.email = '',
     required this.text,
     required this.maengel,
-  }) : id = id ?? neueId();
+    this.erledigt = false,
+  }) : id = id ?? neueUuid();
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'fahrzeug': fahrzeug,
-        'zeit': zeit.toIso8601String(),
-        'pruefer': pruefer,
-        'text': text,
-        'maengel': maengel,
-      };
+  /// Gibt es Mängel, um die sich noch niemand gekümmert hat?
+  bool get offeneMaengel => maengel > 0 && !erledigt;
 
+  Map<String, dynamic> toRow() => {
+    'id': id,
+    'fahrzeug': fahrzeug,
+    'zeit': zeit.toUtc().toIso8601String(),
+    'pruefer': pruefer,
+    'pruefer_email': email,
+    'text': text,
+    'maengel': maengel,
+    'erledigt': erledigt,
+  };
+
+  factory Bericht.fromRow(Map<String, dynamic> r) => Bericht(
+    id: r['id'],
+    fahrzeug: r['fahrzeug'] ?? '',
+    zeit: DateTime.parse(r['zeit']).toLocal(),
+    pruefer: r['pruefer'] ?? '',
+    email: r['pruefer_email'] ?? '',
+    text: r['text'] ?? '',
+    maengel: r['maengel'] ?? 0,
+    erledigt: r['erledigt'] ?? false,
+  );
+
+  /// Berichte aus der alten Version (nur auf dem Handy gespeichert)
   factory Bericht.fromJson(Map<String, dynamic> j) => Bericht(
-        id: j['id'],
-        fahrzeug: j['fahrzeug'] ?? '',
-        zeit: DateTime.parse(j['zeit']),
-        pruefer: j['pruefer'] ?? '',
-        text: j['text'] ?? '',
-        maengel: j['maengel'] ?? 0,
-      );
+    fahrzeug: j['fahrzeug'] ?? '',
+    zeit: DateTime.parse(j['zeit']),
+    pruefer: j['pruefer'] ?? '',
+    text: j['text'] ?? '',
+    maengel: j['maengel'] ?? 0,
+  );
 }
 
 class Artikel {
@@ -199,52 +199,46 @@ class Artikel {
   int soll;
   DateTime? ablauf;
 
-  Artikel({
-    String? id,
-    required this.name,
-    required this.fahrzeug,
-    this.ist = 1,
-    this.soll = 0,
-    this.ablauf,
-  }) : id = id ?? neueUuid();
+  Artikel({String? id, required this.name, required this.fahrzeug, this.ist = 1, this.soll = 0, this.ablauf})
+    : id = id ?? neueUuid();
 
   bool get unterSoll => soll > 0 && ist < soll;
 
   Map<String, dynamic> toRow() => {
-        'id': id,
-        'name': name,
-        'fahrzeug': fahrzeug,
-        'ist': ist,
-        'soll': soll,
-        'ablauf': ablauf == null ? null : datumSql(ablauf!),
-      };
+    'id': id,
+    'name': name,
+    'fahrzeug': fahrzeug,
+    'ist': ist,
+    'soll': soll,
+    'ablauf': ablauf == null ? null : datumSql(ablauf!),
+  };
 
   factory Artikel.fromRow(Map<String, dynamic> r) => Artikel(
-        id: r['id'],
-        name: r['name'] ?? '',
-        fahrzeug: r['fahrzeug'] ?? fahrzeuge.first,
-        ist: r['ist'] ?? 0,
-        soll: r['soll'] ?? 0,
-        ablauf: r['ablauf'] == null ? null : DateTime.parse(r['ablauf']),
-      );
+    id: r['id'],
+    name: r['name'] ?? '',
+    fahrzeug: r['fahrzeug'] ?? fahrzeuge.first,
+    ist: r['ist'] ?? 0,
+    soll: r['soll'] ?? 0,
+    ablauf: r['ablauf'] == null ? null : DateTime.parse(r['ablauf']),
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'fahrzeug': fahrzeug,
-        'ist': ist,
-        'soll': soll,
-        'ablauf': ablauf?.toIso8601String(),
-      };
+    'id': id,
+    'name': name,
+    'fahrzeug': fahrzeug,
+    'ist': ist,
+    'soll': soll,
+    'ablauf': ablauf?.toIso8601String(),
+  };
 
   factory Artikel.fromJson(Map<String, dynamic> j) => Artikel(
-        id: j['id'],
-        name: j['name'] ?? '',
-        fahrzeug: j['fahrzeug'] ?? fahrzeuge.first,
-        ist: j['ist'] ?? 0,
-        soll: j['soll'] ?? 0,
-        ablauf: j['ablauf'] == null ? null : DateTime.parse(j['ablauf']),
-      );
+    id: j['id'],
+    name: j['name'] ?? '',
+    fahrzeug: j['fahrzeug'] ?? fahrzeuge.first,
+    ist: j['ist'] ?? 0,
+    soll: j['soll'] ?? 0,
+    ablauf: j['ablauf'] == null ? null : DateTime.parse(j['ablauf']),
+  );
 }
 
 List<Pruefpunkt> checkliste(String fahrzeug) {
@@ -285,9 +279,6 @@ List<Pruefpunkt> checkliste(String fahrzeug) {
       'Patientenraum sauber und desinfiziert',
     ]);
   }
-  gruppe('Abschluss', [
-    'Ladekabel angeschlossen',
-    'Fahrzeug abgeschlossen, Schlüssel am Platz',
-  ]);
+  gruppe('Abschluss', ['Ladekabel angeschlossen', 'Fahrzeug abgeschlossen, Schlüssel am Platz']);
   return liste;
 }

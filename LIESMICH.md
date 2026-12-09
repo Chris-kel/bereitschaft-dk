@@ -5,7 +5,7 @@ App der DRK-Bereitschaft Doberlug-Kirchhain, gebaut mit **Flutter**: ein Code f�
 ## Was die App kann
 - **Start:** Dank, nächster Termin, Termine, bei denen noch Leute fehlen
 - **Termine** mit **Dienstplan**: wie viele Leute gebraucht werden, wer eingeteilt ist, Liste teilen
-- **Fahrzeuge:** Fahrzeugkontrolle für KTW 1–4 und KdoW mit Bericht, **Materialliste** mit Ablaufdaten und Sollbestand
+- **Fahrzeuge:** Fahrzeugkontrolle für KTW 1–4 und KdoW – abgeschlossene Berichte gehen an die Verwalter, **Materialliste** mit Ablaufdaten und Sollbestand
 - **Mitmachen** und **Kontakt** (Telefon und E-Mail mit einem Tipp)
 
 Alle Daten werden auf dem jeweiligen Handy gespeichert. Ein gemeinsamer Server kommt später.

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../daten.dart';
 import '../hilfen.dart';
+import 'fahrzeuge.dart';
 import 'konto.dart';
 
 class StartSeite extends StatelessWidget {
@@ -33,7 +34,10 @@ class StartSeite extends StatelessWidget {
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Danke!', style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Danke!',
+                    style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.bold),
+                  ),
                   SizedBox(height: 6),
                   Text(
                     'An alle, die ihre Freizeit für Sanitätsdienste, Übungen und Einsätze geben. '
@@ -43,6 +47,31 @@ class StartSeite extends StatelessWidget {
                 ],
               ),
             ),
+            if (daten.binVerwalter) ...[
+              const Ueberschrift('Kontrollberichte'),
+              Card(
+                margin: EdgeInsets.zero,
+                color: daten.neueBerichte.isNotEmpty || daten.offeneMaengel.isNotEmpty ? const Color(0xFFFFF1E0) : null,
+                child: ListTile(
+                  leading: Icon(
+                    daten.offeneMaengel.isNotEmpty ? Icons.warning_amber_rounded : Icons.assignment_turned_in_outlined,
+                    color: rot,
+                  ),
+                  title: Text(
+                    daten.neueBerichte.isEmpty
+                        ? 'Keine neuen Berichte'
+                        : mehrzahl(daten.neueBerichte.length, 'neuer Bericht', 'neue Berichte'),
+                  ),
+                  subtitle: Text(
+                    daten.offeneMaengel.isEmpty
+                        ? 'Keine offenen Mängel'
+                        : '${mehrzahl(daten.offeneMaengel.length, 'Bericht', 'Berichte')} mit offenen Mängeln',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BerichteSeite())),
+                ),
+              ),
+            ],
             const Ueberschrift('Nächster Termin'),
             Card(
               margin: EdgeInsets.zero,
@@ -64,7 +93,10 @@ class StartSeite extends StatelessWidget {
                     child: TerminKarte(termin: t, dienst: daten.dienst(t.id)),
                   ),
                 ),
-              const Text('Eintragen kannst du dich unter Termine.', style: TextStyle(fontSize: 13, color: Colors.black54)),
+              const Text(
+                'Eintragen kannst du dich unter Termine.',
+                style: TextStyle(fontSize: 13, color: Colors.black54),
+              ),
             ],
             const Ueberschrift('Das machen wir'),
             const _Leistung(
@@ -102,7 +134,11 @@ class _Leistung extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(radius: 23, backgroundColor: rot, child: Icon(symbol, color: Colors.white)),
+          CircleAvatar(
+            radius: 23,
+            backgroundColor: rot,
+            child: Icon(symbol, color: Colors.white),
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

@@ -12,7 +12,8 @@ enum Verbindung { abgemeldet, laedt, nichtFreigeschaltet, bereit }
 /// Alle Daten der App.
 ///
 /// Gemeinsam auf dem Server: Termine, Dienstplan, Material, Mitglieder.
-/// Nur auf dem Handy: laufende Fahrzeugkontrollen und Kontrollberichte.
+/// Kontrollberichte gehen an den Server: Verwalter sehen alle, Mitglieder ihre eigenen.
+/// Nur auf dem Handy: laufende (noch nicht abgeschlossene) Fahrzeugkontrollen.
 class AppDaten extends ChangeNotifier {
   SharedPreferences? _speicher;
 
@@ -21,10 +22,16 @@ class AppDaten extends ChangeNotifier {
   List<Einteilung> einteilungen = [];
   List<Artikel> material = [];
   List<Mitglied> mitglieder = [];
+  List<Bericht> berichte = [];
 
   // Nur auf dem Handy
   Map<String, List<Pruefpunkt>> kontrollen = {};
-  List<Bericht> berichte = [];
+
+  /// Abgeschlossene Berichte, die noch nicht beim Server angekommen sind (z. B. ohne Internet)
+  List<Bericht> ausstehend = [];
+
+  /// Wann der Verwalter die Berichte zuletzt angesehen hat
+  DateTime berichteGesehen = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Aus der alten Version ohne Server (zum einmaligen Hochladen)
   List<Termin> alteTermine = [];
@@ -65,7 +72,15 @@ class AppDaten extends ChangeNotifier {
       }
     }
 
-    berichte = [for (final j in liste('berichte')) Bericht.fromJson(j)];
+    ausstehend = [for (final r in liste('berichte-ausstehend')) Bericht.fromRow(r)];
+    // Berichte der alten Version werden einmalig an den Server geschickt
+    final alteBerichte = liste('berichte');
+    if (alteBerichte.isNotEmpty) {
+      ausstehend.addAll([for (final j in alteBerichte) Bericht.fromJson(j)]);
+      await s.remove('berichte');
+      await s.setString('berichte-ausstehend', jsonEncode([for (final b in ausstehend) b.toRow()]));
+    }
+    berichteGesehen = DateTime.fromMillisecondsSinceEpoch(s.getInt('berichte-gesehen') ?? 0);
     for (final f in fahrzeuge) {
       final l = liste('kontrolle-$f');
       if (l.isNotEmpty) kontrollen[f] = [for (final j in l) Pruefpunkt.fromJson(j)];
@@ -75,6 +90,7 @@ class AppDaten extends ChangeNotifier {
     einteilungen = [for (final r in liste('cache-einteilungen')) Einteilung.fromRow(r)];
     material = [for (final r in liste('cache-material')) Artikel.fromRow(r)];
     mitglieder = [for (final r in liste('cache-mitglieder')) Mitglied.fromRow(r)];
+    berichte = [for (final r in liste('cache-berichte')) Bericht.fromRow(r)];
     _sortieren();
 
     // Daten der alten Version (vor dem Server)
@@ -92,7 +108,8 @@ class AppDaten extends ChangeNotifier {
     if (s == null) return;
     String json(List<dynamic> l) => jsonEncode([for (final e in l) e.toJson()]);
     String rows(List<dynamic> l) => jsonEncode([for (final e in l) e.toRow()]);
-    s.setString('berichte', json(berichte));
+    s.setString('berichte-ausstehend', rows(ausstehend));
+    s.setString('cache-berichte', rows(berichte));
     kontrollen.forEach((f, punkte) => s.setString('kontrolle-$f', json(punkte)));
     s.setString('cache-termine', rows(termine));
     s.setString('cache-einteilungen', rows(einteilungen));
@@ -100,7 +117,7 @@ class AppDaten extends ChangeNotifier {
     s.setString('cache-mitglieder', rows(mitglieder));
   }
 
-  /// Nach Änderungen an Kontrollen oder Berichten aufrufen
+  /// Nach Änderungen an den laufenden Kontrollen aufrufen
   void speichern() {
     _lokalSichern();
     notifyListeners();
@@ -109,7 +126,12 @@ class AppDaten extends ChangeNotifier {
   void _sortieren() {
     termine.sort((a, b) => a.datum.compareTo(b.datum));
     einteilungen.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    mitglieder.sort((a, b) => (a.name.isEmpty ? a.email : a.name).toLowerCase().compareTo((b.name.isEmpty ? b.email : b.name).toLowerCase()));
+    berichte.sort((a, b) => b.zeit.compareTo(a.zeit));
+    mitglieder.sort(
+      (a, b) => (a.name.isEmpty ? a.email : a.name).toLowerCase().compareTo(
+        (b.name.isEmpty ? b.email : b.name).toLowerCase(),
+      ),
+    );
   }
 
   // MARK: Verbindung zum Server
@@ -148,15 +170,14 @@ class AppDaten extends ChangeNotifier {
     notifyListeners();
 
     void abo<T>(String tabelle, T Function(Map<String, dynamic>) machen, void Function(List<T>) setzen) {
-      _abos.add(_db.from(tabelle).stream(primaryKey: [tabelle == 'mitglieder' ? 'email' : 'id']).listen(
-        (rows) {
+      _abos.add(
+        _db.from(tabelle).stream(primaryKey: [tabelle == 'mitglieder' ? 'email' : 'id']).listen((rows) {
           setzen([for (final r in rows) machen(r)]);
           _sortieren();
           _lokalSichern();
           notifyListeners();
-        },
-        onError: (_) {},
-      ));
+        }, onError: (_) {}),
+      );
     }
 
     abo('termine', Termin.fromRow, (l) => termine = l);
@@ -169,6 +190,16 @@ class AppDaten extends ChangeNotifier {
         verbindung = Verbindung.nichtFreigeschaltet;
       }
     });
+    _abos.add(
+      _db.from('berichte').stream(primaryKey: ['id']).order('zeit', ascending: false).limit(300).listen((rows) {
+        berichte = [for (final r in rows) Bericht.fromRow(r)];
+        ausstehend.removeWhere((a) => berichte.any((b) => b.id == a.id));
+        _sortieren();
+        _lokalSichern();
+        notifyListeners();
+      }, onError: (_) {}),
+    );
+    unawaited(ausstehendeSenden());
   }
 
   void _trennen() {
@@ -185,6 +216,7 @@ class AppDaten extends ChangeNotifier {
     einteilungen = [];
     material = [];
     mitglieder = [];
+    berichte = [];
     _lokalSichern();
     verbindung = Verbindung.abgemeldet;
     notifyListeners();
@@ -243,7 +275,14 @@ class AppDaten extends ChangeNotifier {
   Dienst? dienst(String terminId) {
     final t = termin(terminId);
     if (t == null) return null;
-    return Dienst(terminId: terminId, bedarf: t.bedarf, team: [for (final e in einteilungen) if (e.terminId == terminId) e]);
+    return Dienst(
+      terminId: terminId,
+      bedarf: t.bedarf,
+      team: [
+        for (final e in einteilungen)
+          if (e.terminId == terminId) e,
+      ],
+    );
   }
 
   Future<bool> setzeBedarf(String terminId, int bedarf) {
@@ -318,6 +357,74 @@ class AppDaten extends ChangeNotifier {
   void kontrolleNeu(String fahrzeug) {
     kontrollen[fahrzeug] = checkliste(fahrzeug);
     speichern();
+  }
+
+  // MARK: Kontrollberichte
+
+  /// Alle Berichte, die dieses Handy kennt: noch nicht gesendete zuerst, dann die vom Server
+  List<Bericht> get alleBerichte => [...ausstehend.reversed, ...berichte];
+
+  bool istAusstehend(Bericht b) => ausstehend.any((a) => a.id == b.id);
+
+  /// Neue Berichte anderer seit dem letzten Ansehen (für den Verwalter)
+  List<Bericht> get neueBerichte => [
+    for (final b in berichte)
+      if (b.zeit.isAfter(berichteGesehen) && b.email != meineEmail) b,
+  ];
+
+  List<Bericht> get offeneMaengel => [
+    for (final b in berichte)
+      if (b.offeneMaengel) b,
+  ];
+
+  void berichteAlsGesehen() {
+    if (neueBerichte.isEmpty) return;
+    berichteGesehen = DateTime.now();
+    _speicher?.setInt('berichte-gesehen', berichteGesehen.millisecondsSinceEpoch);
+    notifyListeners();
+  }
+
+  /// Schließt eine Kontrolle ab und schickt den Bericht an die Bereitschaftsleitung.
+  /// Ohne Internet wartet er auf dem Handy und wird später automatisch gesendet.
+  Future<bool> berichtAbgeben(Bericht b) async {
+    ausstehend.add(b);
+    _lokalSichern();
+    notifyListeners();
+    await ausstehendeSenden();
+    return !istAusstehend(b);
+  }
+
+  bool _sendetGerade = false;
+
+  Future<void> ausstehendeSenden() async {
+    if (_sendetGerade || ausstehend.isEmpty || verbindung != Verbindung.bereit) return;
+    _sendetGerade = true;
+    try {
+      for (final b in [...ausstehend]) {
+        final row = b.toRow()..['pruefer_email'] = meineEmail;
+        if ((row['pruefer'] as String).isEmpty) row['pruefer'] = meinName;
+        await _db.from('berichte').upsert(row, ignoreDuplicates: true);
+        ausstehend.removeWhere((a) => a.id == b.id);
+        if (!berichte.any((x) => x.id == b.id)) berichte.add(Bericht.fromRow(row));
+        _sortieren();
+        _lokalSichern();
+        notifyListeners();
+      }
+    } catch (_) {
+      // Kein Internet: beim nächsten Verbinden nochmal
+    } finally {
+      _sendetGerade = false;
+    }
+  }
+
+  Future<bool> berichtErledigt(Bericht b, bool erledigt) {
+    _sofort(() => b.erledigt = erledigt);
+    return _server(() => _db.from('berichte').update({'erledigt': erledigt}).eq('id', b.id));
+  }
+
+  Future<bool> berichtLoeschen(String id) {
+    _sofort(() => berichte.removeWhere((b) => b.id == id));
+    return _server(() => _db.from('berichte').delete().eq('id', id));
   }
 
   // MARK: Alte Daten hochladen
