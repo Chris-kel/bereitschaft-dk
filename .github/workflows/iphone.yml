@@ -53,7 +53,8 @@ jobs:
       - run: flutter test
       - name: App bauen
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=VERSION=${GITHUB_SHA::7}
-      - name: Signieren und archivieren
+      # Unsigniert archivieren; die Verteilungs-Signatur (ohne Testgeräte) entsteht beim Export
+      - name: Archivieren
         if: steps.schluessel.outputs.bereit == 'true'
         run: |
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
@@ -62,6 +63,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             archive
       - name: Zu TestFlight hochladen
         if: steps.schluessel.outputs.bereit == 'true'
