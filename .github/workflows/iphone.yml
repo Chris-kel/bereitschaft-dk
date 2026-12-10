@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -45,6 +45,15 @@ jobs:
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
           grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
             || { echo "::error::ASC_PRIVATE_KEY sieht nicht wie eine .p8-Datei aus (BEGIN PRIVATE KEY fehlt)"; exit 1; }
+      # Apple verlangt zum Hochladen das neueste iOS-SDK: das neueste installierte Xcode nehmen
+      - name: Neuestes Xcode wählen
+        run: |
+          ls -d /Applications/Xcode*.app
+          x=$(ls -d /Applications/Xcode_[0-9]*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+          xcodebuild -version
+          v=$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)
+          [ "$v" -ge 26 ] || { echo "::error::Xcode $v ist zu alt, Apple verlangt Xcode 26 oder neuer"; exit 1; }
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
