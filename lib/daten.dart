@@ -448,6 +448,30 @@ class AppDaten extends ChangeNotifier {
     return erreicht && ok;
   }
 
+  // MARK: Push bei neuen Terminen (ntfy, für alle Mitglieder)
+
+  /// Das Termin-Thema; der Server erzeugt es beim ersten Abruf
+  Future<String?> termineThema() async {
+    try {
+      return await _db.rpc('termine_thema') as String?;
+    } catch (_) {
+      fehler.value = 'Keine Verbindung zum Server.';
+      return null;
+    }
+  }
+
+  Future<String?> termineThemaErneuern() async {
+    String? t;
+    await _server(() async => t = await _db.rpc('termine_thema_erneuern') as String?);
+    return t;
+  }
+
+  Future<bool> termineTest() async {
+    var ok = false;
+    final erreicht = await _server(() async => ok = await _db.rpc('termine_push_test') as bool);
+    return erreicht && ok;
+  }
+
   // MARK: Alte Daten hochladen
 
   bool get hatAlteDaten => alteTermine.isNotEmpty || altesMaterial.isNotEmpty;

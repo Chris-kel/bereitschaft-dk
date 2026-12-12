@@ -69,6 +69,17 @@ class _KontoSeiteState extends State<KontoSeite> {
                   ),
                 ],
               ),
+            Abschnitt(
+              kinder: [
+                ListTile(
+                  leading: const Icon(Icons.event_available, color: rot),
+                  title: const Text('Push bei neuen Terminen'),
+                  subtitle: const Text('Benachrichtigung, sobald ein Termin eingetragen wird'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TerminPushSeite())),
+                ),
+              ],
+            ),
             if (daten.binVerwalter)
               Abschnitt(
                 kinder: [
@@ -405,6 +416,132 @@ class _PushSeiteState extends State<PushSeite> {
                     ],
                   ),
                 ],
+              ],
+            ),
+    );
+  }
+}
+
+/// Push bei neuen Terminen: jedes Mitglied abonniert das gemeinsame Thema in ntfy
+class TerminPushSeite extends StatefulWidget {
+  const TerminPushSeite({super.key});
+
+  @override
+  State<TerminPushSeite> createState() => _TerminPushSeiteState();
+}
+
+class _TerminPushSeiteState extends State<TerminPushSeite> {
+  bool laedt = true;
+  String? thema;
+
+  @override
+  void initState() {
+    super.initState();
+    _laden();
+  }
+
+  Future<void> _laden() async {
+    final t = await daten.termineThema();
+    if (!mounted) return;
+    setState(() {
+      thema = t;
+      laedt = false;
+    });
+  }
+
+  void _melden(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = thema;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Push bei neuen Terminen')),
+      body: laedt
+          ? const Center(child: CircularProgressIndicator(color: rot))
+          : t == null
+          ? const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Keine Verbindung zum Server. Bitte später noch einmal versuchen.'),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Abschnitt(
+                  titel: '1. App „ntfy“ installieren',
+                  fusszeile: 'Kostenlos, ohne Anmeldung. Darüber kommen die Benachrichtigungen.',
+                  kinder: [
+                    ListTile(
+                      leading: const Icon(Icons.phone_iphone),
+                      title: const Text('Für iPhone (App Store)'),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: () => oeffnen('https://apps.apple.com/app/ntfy/id1625396347'),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.android),
+                      title: const Text('Für Android (Play Store)'),
+                      trailing: const Icon(Icons.open_in_new),
+                      onTap: () => oeffnen('https://play.google.com/store/apps/details?id=io.heckel.ntfy'),
+                    ),
+                  ],
+                ),
+                Abschnitt(
+                  titel: '2. Thema abonnieren',
+                  fusszeile:
+                      'Thema kopieren, in ntfy auf „+“ tippen, einfügen und „Subscribe“ tippen. '
+                      'Mitteilungen erlauben, wenn ntfy fragt. Das Thema nur innerhalb der Bereitschaft weitergeben.',
+                  kinder: [
+                    ListTile(
+                      title: SelectableText(t, style: const TextStyle(fontFamily: 'monospace', fontSize: 14)),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.copy, color: rot),
+                      title: const Text('Thema kopieren', style: TextStyle(color: rot)),
+                      onTap: () async {
+                        await Clipboard.setData(ClipboardData(text: t));
+                        _melden('Kopiert – jetzt in ntfy einfügen');
+                      },
+                    ),
+                  ],
+                ),
+                if (daten.binVerwalter)
+                  Abschnitt(
+                    titel: 'Verwalten',
+                    fusszeile: 'Der Test geht an alle, die das Thema abonniert haben.',
+                    kinder: [
+                      ListTile(
+                        leading: const Icon(Icons.send, color: rot),
+                        title: const Text('Test-Benachrichtigung senden', style: TextStyle(color: rot)),
+                        onTap: () async {
+                          if (await nachfragen(
+                            context,
+                            'Test senden?',
+                            'Alle Mitglieder, die das Thema abonniert haben, bekommen die Test-Nachricht.',
+                            'Senden',
+                          )) {
+                            if (await daten.termineTest()) _melden('Gesendet');
+                          }
+                        },
+                      ),
+                      ListTile(
+                        title: const Text('Neues Thema erzeugen'),
+                        subtitle: const Text(
+                          'Falls das alte in falsche Hände geraten ist. Danach müssen alle neu abonnieren.',
+                        ),
+                        onTap: () async {
+                          if (await nachfragen(
+                            context,
+                            'Neues Thema?',
+                            'Das alte Thema bekommt keine Nachrichten mehr. Alle Mitglieder müssen das neue abonnieren.',
+                            'Neu erzeugen',
+                          )) {
+                            setState(() => laedt = true);
+                            await daten.termineThemaErneuern();
+                            await _laden();
+                          }
+                        },
+                      ),
+                    ],
+                  ),
               ],
             ),
     );
