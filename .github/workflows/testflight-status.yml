@@ -1,0 +1,44 @@
+# Zeigt, wie weit Apples TestFlight-Prüfung der Builds ist (nur lesen, ändert nichts).
+name: TestFlight-Status
+
+on:
+  workflow_dispatch:
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Status bei App Store Connect abfragen
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APP_ID: "6845371823"
+        run: |
+          pip install -q pyjwt cryptography requests
+          python3 - <<'EOF'
+          import os, time, jwt, requests
+          token = jwt.encode(
+              {"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600,
+               "aud": "appstoreconnect-v1"},
+              os.environ["ASC_PRIVATE_KEY"], algorithm="ES256",
+              headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          h = {"Authorization": f"Bearer {token}"}
+          api = "https://api.appstoreconnect.apple.com/v1"
+          r = requests.get(f"{api}/builds", headers=h, params={
+              "filter[app]": os.environ["APP_ID"], "sort": "-uploadedDate", "limit": 5,
+              "include": "buildBetaDetail,betaAppReviewSubmission"})
+          r.raise_for_status()
+          d = r.json()
+          inc = {(x["type"], x["id"]): x["attributes"] for x in d.get("included", [])}
+          for b in d["data"]:
+              a, rel = b["attributes"], b["relationships"]
+              def attr(name, typ):
+                  ref = (rel.get(name) or {}).get("data")
+                  return inc.get((typ, ref["id"]), {}) if ref else {}
+              detail = attr("buildBetaDetail", "buildBetaDetails")
+              review = attr("betaAppReviewSubmission", "betaAppReviewSubmissions")
+              print(f"Build {a['version']}: hochgeladen {a['uploadedDate'][:10]}, läuft ab {a['expirationDate'][:10]}, "
+                    f"Verarbeitung {a['processingState']}, extern {detail.get('externalBuildState')}, "
+                    f"Prüfung {review.get('betaReviewState')} (eingereicht {str(review.get('submittedDate'))[:16]})")
+          EOF
